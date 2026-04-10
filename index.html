@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="slides-format" content="viewport">
+  <title>16×2 LCD Display</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --color-bg: #F0F7FF;
+      --color-bg-deep: #E8F4FD;
+      --color-surface: #FFFFFF;
+      --color-text: #0F172A;
+      --color-text-secondary: #334155;
+      --color-text-muted: #64748B;
+      --color-accent-1: #2563EB;
+      --color-accent-2: #14B8A6;
+      --color-accent-3: #F59E0B;
+      --color-glass-bg: rgba(255,255,255,0.86);
+      --color-glass-border: rgba(15,23,42,0.08);
+      --color-vignette: rgba(0,0,0,0.05);
+      --font-display: 'Plus Jakarta Sans', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+  </style>
+  <style>
+    :root { --color-bg: #F0F7FF; --color-text: #0F172A; --glow-color-rgb: 37,99,235; --font-body:'Inter',sans-serif; }
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{background:var(--color-bg);margin:0}
+    body{font-family:var(--font-body);color:var(--color-text);overflow:hidden;height:100vh;width:100vw}
+    .deck{width:100vw;height:100vh;position:relative}
+    .slide{position:absolute;top:0;left:0;width:100%;height:100%;background:var(--color-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transform:scale(.95);transition:opacity .7s ease,transform .7s ease;pointer-events:none;overflow:hidden}
+    .slide.active{opacity:1;transform:scale(1);pointer-events:all}
+    .slide>.content{position:relative;z-index:2;width:100%;max-width:1150px;padding:clamp(1.3rem,3vw,3rem)}
+    .nav-controls{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:100;background:rgba(255,255,255,.86);backdrop-filter:blur(10px);padding:10px 22px;border-radius:40px;border:1px solid rgba(15,23,42,.08)}
+    .nav-btn{width:40px;height:40px;border:none;background:rgba(37,99,235,.08);color:#2563EB;border-radius:50%;font-size:1.2rem;cursor:pointer}
+    .slide-dots{display:flex;gap:8px}.slide-dots .dot{width:10px;height:10px;border-radius:50%;background:rgba(15,23,42,.15);cursor:pointer}.slide-dots .dot.active{background:#2563EB;transform:scale(1.25)}
+    .slide-counter{font-size:.8rem;color:#64748B;min-width:44px;text-align:center}
+    .reveal{opacity:0;transform:translateY(20px)}
+    .gradient-mesh{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+    .blob{position:absolute;border-radius:50%;filter:blur(80px);animation:float-slow 12s ease-in-out infinite}
+    .blob:nth-child(2){animation:float-drift 15s ease-in-out infinite}.blob:nth-child(3){animation:float-slow 18s ease-in-out infinite reverse}
+    @keyframes float-slow{0%{transform:translate(0,0) scale(1)}25%{transform:translate(60px,-50px) scale(1.08)}50%{transform:translate(-40px,40px) scale(.93)}75%{transform:translate(50px,20px) scale(1.04)}100%{transform:translate(0,0) scale(1)}}
+    @keyframes float-drift{0%{transform:translate(0,0) scale(1)}33%{transform:translate(-50px,-60px) scale(1.12)}66%{transform:translate(40px,30px) scale(.9)}100%{transform:translate(0,0) scale(1)}}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+    .slide::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");background-repeat:repeat;background-size:256px 256px;opacity:.02;mix-blend-mode:multiply}
+    .slide::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,var(--color-vignette) 100%)}
+    .card{background:rgba(255,255,255,.88);border:1px solid rgba(15,23,42,.08);border-radius:24px;box-shadow:0 12px 36px rgba(37,99,235,.08)}
+    .bar-track{height:16px;border-radius:999px;background:rgba(37,99,235,.12);overflow:hidden}
+    .bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#2563EB,#14B8A6);width:0}
+    .lcd-grid{display:grid;grid-template-columns:repeat(5,12px);gap:3px}
+    .lcd-grid span{width:12px;height:12px;border-radius:3px;background:#dbeafe;border:1px solid rgba(37,99,235,.12)}
+    .lcd-grid span.on{background:#2563EB}
+    .pin-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+    .small{font-size:.94rem;line-height:1.45}
+    @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.2s!important}}
+  </style>
+</head>
+<body>
+<div class="deck">
+  <div class="slide active" data-slide="1">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:420px;height:420px;top:-90px;right:-60px;background:var(--color-accent-1);opacity:.13"></div>
+      <div class="blob" style="width:300px;height:300px;bottom:-80px;left:-40px;background:var(--color-accent-2);opacity:.11"></div>
+      <div class="blob" style="width:220px;height:220px;top:40%;left:18%;background:var(--color-accent-3);opacity:.09"></div>
+    </div>
+    <div class="content text-center">
+      <div class="text-[110px] mb-4 reveal" >📟</div>
+      <h1 class="reveal font-display text-[clamp(2.4rem,5.6vw,4.8rem)] font-extrabold tracking-tight bg-linear-to-r from-accent-1 via-accent-2 to-accent-1 bg-clip-text text-transparent">16×2 LCD Display</h1>
+      <p class="reveal mt-4 text-[clamp(.95rem,1.5vw,1.2rem)] uppercase tracking-[4px] text-text-muted">Computer Peripherals and Interfacing</p>
+      <div class="reveal mt-8 mx-auto max-w-3xl card p-6 text-left grid grid-cols-2 gap-4 text-text-secondary small">
+        <div><strong>Name:</strong> Adnan Sami</div>
+        <div><strong>ID:</strong> 41230301650</div>
+        <div><strong>Course:</strong> Computer Peripherals and Interfacing</div>
+        <div><strong>Course Code:</strong> 4138</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="2">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:320px;height:320px;top:-70px;right:-50px;background:var(--color-accent-1);opacity:.08"></div>
+      <div class="blob" style="width:240px;height:240px;bottom:-70px;left:-40px;background:var(--color-accent-2);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">What is a 16×2 LCD?</h2>
+      <div class="grid grid-cols-2 gap-8 items-center">
+        <div class="reveal card p-8">
+          <p class="text-xl leading-8 text-text-secondary">A 16×2 LCD is an alphanumeric liquid crystal display module that shows <strong>16 characters per line</strong> across <strong>2 lines</strong>, giving a total capacity of 32 characters.</p>
+          <p class="mt-5 text-lg text-text-secondary">Most modules use the <strong>HD44780 or a compatible controller</strong>, which is why they are widely supported by Arduino, PIC, 8051, AVR, and other microcontrollers.</p>
+        </div>
+        <div class="reveal card p-8 flex flex-col items-center justify-center">
+          <div class="w-full max-w-[320px] rounded-[20px] border border-slate-300 bg-slate-900 p-5 shadow-xl">
+            <div class="rounded-xl bg-emerald-200 px-4 py-5">
+              <div class="grid grid-cols-2 gap-3 text-slate-800 font-mono text-xl">
+                <div>LINE 1: HELLO</div>
+                <div class="text-right">16 CHARS</div>
+                <div>LINE 2: LCD</div>
+                <div class="text-right">2 ROWS</div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-6 grid grid-cols-2 gap-4 w-full text-center">
+            <div class="card p-4"><div class="text-3xl font-bold text-accent-1">16</div><div class="text-sm text-text-muted uppercase tracking-wide">Columns</div></div>
+            <div class="card p-4"><div class="text-3xl font-bold text-accent-2">2</div><div class="text-sm text-text-muted uppercase tracking-wide">Rows</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="3">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:320px;height:320px;top:-70px;left:-70px;background:var(--color-accent-3);opacity:.07"></div>
+      <div class="blob" style="width:240px;height:240px;bottom:-70px;right:-30px;background:var(--color-accent-1);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">Key Specifications</h2>
+      <div class="grid grid-cols-4 gap-5 mb-6">
+        <div class="reveal card p-5 text-center"><div class="text-4xl font-extrabold text-accent-1">5V</div><div class="mt-2 text-sm uppercase tracking-wide text-text-muted">Operating voltage</div></div>
+        <div class="reveal card p-5 text-center"><div class="text-4xl font-extrabold text-accent-2">5×8</div><div class="mt-2 text-sm uppercase tracking-wide text-text-muted">Dots per character</div></div>
+        <div class="reveal card p-5 text-center"><div class="text-4xl font-extrabold text-accent-3">16</div><div class="mt-2 text-sm uppercase tracking-wide text-text-muted">Total pins</div></div>
+        <div class="reveal card p-5 text-center"><div class="text-4xl font-extrabold text-accent-1">4/8</div><div class="mt-2 text-sm uppercase tracking-wide text-text-muted">Bit interface</div></div>
+      </div>
+      <div class="grid grid-cols-2 gap-6">
+        <div class="reveal card p-7">
+          <h3 class="text-2xl font-bold mb-4">Important facts</h3>
+          <ul class="space-y-3 text-lg text-text-secondary">
+            <li>• Display format: 16 characters × 2 lines</li>
+            <li>• Character matrix: 5 × 8 dot pixels</li>
+            <li>• Controller: HD44780U or compatible</li>
+            <li>• Current without backlight: roughly 1–3 mA</li>
+            <li>• Parallel communication in 4-bit or 8-bit mode</li>
+          </ul>
+        </div>
+        <div class="reveal card p-7">
+          <h3 class="text-2xl font-bold mb-4">Why it is popular</h3>
+          <ul class="space-y-3 text-lg text-text-secondary">
+            <li>• Low cost and easy to obtain</li>
+            <li>• Very simple command-based control</li>
+            <li>• Can display text, numbers, and symbols</li>
+            <li>• Supported in many embedded-system libraries</li>
+            <li>• Useful for status messages and sensor readings</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="4">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:320px;height:320px;top:-70px;right:-60px;background:var(--color-accent-2);opacity:.08"></div>
+      <div class="blob" style="width:260px;height:260px;bottom:-60px;left:-40px;background:var(--color-accent-1);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">Pin Configuration</h2>
+      <div class="grid grid-cols-[1.15fr_.85fr] gap-7">
+        <div class="reveal card p-7">
+          <div class="pin-grid text-sm">
+            <div class="p-3 rounded-2xl bg-blue-50"><strong>1 VSS</strong><br>Ground</div>
+            <div class="p-3 rounded-2xl bg-blue-50"><strong>2 VDD</strong><br>+5V supply</div>
+            <div class="p-3 rounded-2xl bg-blue-50"><strong>3 V0</strong><br>Contrast control</div>
+            <div class="p-3 rounded-2xl bg-blue-50"><strong>4 RS</strong><br>Register select</div>
+            <div class="p-3 rounded-2xl bg-teal-50"><strong>5 RW</strong><br>Read/Write</div>
+            <div class="p-3 rounded-2xl bg-teal-50"><strong>6 E</strong><br>Enable</div>
+            <div class="p-3 rounded-2xl bg-teal-50"><strong>7–14</strong><br>D0–D7 data pins</div>
+            <div class="p-3 rounded-2xl bg-teal-50"><strong>15–16</strong><br>LED+ / LED− backlight</div>
+          </div>
+        </div>
+        <div class="reveal card p-7">
+          <h3 class="text-2xl font-bold mb-5">Pin groups</h3>
+          <div class="space-y-4 text-lg text-text-secondary">
+            <div><strong>Power pins:</strong> VSS, VDD, V0</div>
+            <div><strong>Control pins:</strong> RS, RW, E</div>
+            <div><strong>Data pins:</strong> D0 to D7</div>
+            <div><strong>Backlight pins:</strong> LED+ and LED−</div>
+          </div>
+          <div class="mt-8 rounded-2xl bg-slate-900 p-5 text-emerald-200 font-mono text-sm leading-7">
+            RS = 0 → command<br>
+            RS = 1 → data<br>
+            RW = 0 → write<br>
+            E pulse → latch input
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="5">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:340px;height:340px;top:-90px;left:-60px;background:var(--color-accent-1);opacity:.08"></div>
+      <div class="blob" style="width:240px;height:240px;bottom:-70px;right:-40px;background:var(--color-accent-3);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">Working Principle</h2>
+      <div class="grid grid-cols-3 gap-5">
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-2">Initialize</h3><p class="text-text-secondary small">The microcontroller first sends setup commands such as 4-bit mode, 2-line display, display ON, and cursor movement settings.</p></div>
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-2">Send command/data</h3><p class="text-text-secondary small">If RS = 0, the LCD receives a command. If RS = 1, it receives character data to show on the screen.</p></div>
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-2">Display character</h3><p class="text-text-secondary small">The controller maps each ASCII character to a 5×8 dot pattern and turns the required liquid-crystal segments on or off.</p></div>
+      </div>
+      <div class="reveal mt-7 card p-7 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-4 text-center">
+        <div><div class="text-sm uppercase tracking-wide text-text-muted">Microcontroller</div><div class="text-xl font-bold">Sends byte</div></div>
+        <div class="text-3xl text-accent-1">→</div>
+        <div><div class="text-sm uppercase tracking-wide text-text-muted">HD44780</div><div class="text-xl font-bold">Decodes command</div></div>
+        <div class="text-3xl text-accent-2">→</div>
+        <div><div class="text-sm uppercase tracking-wide text-text-muted">LCD Screen</div><div class="text-xl font-bold">Shows text</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="6">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:300px;height:300px;top:-70px;right:-40px;background:var(--color-accent-1);opacity:.08"></div>
+      <div class="blob" style="width:240px;height:240px;bottom:-70px;left:-40px;background:var(--color-accent-2);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">4-Bit vs 8-Bit Mode</h2>
+      <div class="grid grid-cols-2 gap-6">
+        <div class="reveal card p-7">
+          <h3 class="text-3xl font-bold text-accent-1 mb-4">4-Bit Mode</h3>
+          <ul class="space-y-3 text-lg text-text-secondary">
+            <li>• Uses only D4 to D7 data lines</li>
+            <li>• Saves 4 microcontroller pins</li>
+            <li>• Sends each byte in two parts, high nibble then low nibble</li>
+            <li>• Very common in small embedded projects</li>
+          </ul>
+        </div>
+        <div class="reveal card p-7">
+          <h3 class="text-3xl font-bold text-accent-2 mb-4">8-Bit Mode</h3>
+          <ul class="space-y-3 text-lg text-text-secondary">
+            <li>• Uses D0 to D7 data lines</li>
+            <li>• Transfers one full byte at a time</li>
+            <li>• Faster than 4-bit mode</li>
+            <li>• Requires more GPIO pins</li>
+          </ul>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-6 mt-6">
+        <div class="reveal card p-6">
+          <div class="flex justify-between text-sm mb-2 text-text-muted"><span>Pin saving</span><span>High</span></div>
+          <div class="bar-track"><div class="bar-fill" data-width="88"></div></div>
+        </div>
+        <div class="reveal card p-6">
+          <div class="flex justify-between text-sm mb-2 text-text-muted"><span>Speed in 8-bit mode</span><span>Higher</span></div>
+          <div class="bar-track"><div class="bar-fill" data-width="90"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="7">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:340px;height:340px;top:-80px;left:-60px;background:var(--color-accent-2);opacity:.08"></div>
+      <div class="blob" style="width:240px;height:240px;bottom:-70px;right:-40px;background:var(--color-accent-1);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">Common Commands</h2>
+      <div class="grid grid-cols-2 gap-6">
+        <div class="reveal card p-7">
+          <div class="space-y-4 text-lg">
+            <div class="flex justify-between border-b border-slate-200 pb-2"><span><strong>0x01</strong></span><span class="text-text-secondary">Clear display</span></div>
+            <div class="flex justify-between border-b border-slate-200 pb-2"><span><strong>0x02</strong></span><span class="text-text-secondary">Return home</span></div>
+            <div class="flex justify-between border-b border-slate-200 pb-2"><span><strong>0x06</strong></span><span class="text-text-secondary">Cursor moves right</span></div>
+            <div class="flex justify-between border-b border-slate-200 pb-2"><span><strong>0x0C</strong></span><span class="text-text-secondary">Display ON, cursor OFF</span></div>
+            <div class="flex justify-between"><span><strong>0x28</strong></span><span class="text-text-secondary">4-bit, 2-line, 5×8 dots</span></div>
+          </div>
+        </div>
+        <div class="reveal card p-7 flex flex-col justify-center">
+          <h3 class="text-2xl font-bold mb-4">Typical 4-bit initialization sequence</h3>
+          <div class="rounded-2xl bg-slate-900 text-emerald-200 font-mono p-6 leading-8 text-lg">
+            0x02 → 4-bit mode<br>
+            0x28 → 2 lines, 5×8 dots<br>
+            0x0C → display ON<br>
+            0x06 → entry mode set<br>
+            0x01 → clear display
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="8">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:350px;height:350px;top:-90px;right:-60px;background:var(--color-accent-3);opacity:.08"></div>
+      <div class="blob" style="width:250px;height:250px;bottom:-70px;left:-40px;background:var(--color-accent-1);opacity:.07"></div>
+    </div>
+    <div class="content">
+      <h2 class="reveal font-display text-5xl font-bold mb-8">Applications, Advantages, Limitations</h2>
+      <div class="grid grid-cols-3 gap-5">
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-3">Applications</h3><p class="text-text-secondary small">Used in digital clocks, calculators, home appliances, measurement systems, industrial control panels, and microcontroller training projects.</p></div>
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-3">Advantages</h3><p class="text-text-secondary small">Simple interface, low power use without backlight, low cost, readable text output, and easy software support for beginners.</p></div>
+        <div class="reveal card p-6"><div class="text-4xl mb-3"></div><h3 class="text-2xl font-bold mb-3">Limitations</h3><p class="text-text-secondary small">Shows limited text only, no high-resolution graphics, slower than modern displays, and viewing quality depends on contrast setting.</p></div>
+      </div>
+      <div class="reveal mt-7 card p-6">
+        <div class="grid grid-cols-3 gap-6 text-center">
+          <div><div class="text-3xl font-bold text-accent-1">Low Cost</div><div class="text-text-muted">Good for academic projects</div></div>
+          <div><div class="text-3xl font-bold text-accent-2">Easy Interface</div><div class="text-text-muted">Works with many MCUs</div></div>
+          <div><div class="text-3xl font-bold text-accent-3">Text Output</div><div class="text-text-muted">Best for messages and values</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide" data-slide="9">
+    <div class="gradient-mesh">
+      <div class="blob" style="width:360px;height:360px;top:-80px;right:-50px;background:var(--color-accent-1);opacity:.1"></div>
+      <div class="blob" style="width:260px;height:260px;bottom:-60px;left:-40px;background:var(--color-accent-2);opacity:.09"></div>
+      <div class="blob" style="width:180px;height:180px;top:42%;left:20%;background:var(--color-accent-3);opacity:.08"></div>
+    </div>
+    <div class="content text-center">
+      
+      <h2 class="reveal font-display text-[clamp(2.6rem,5vw,4.4rem)] font-extrabold bg-linear-to-r from-accent-1 via-accent-2 to-accent-1 bg-clip-text text-transparent">Thank You</h2>
+      <p class="reveal mt-4 text-xl text-text-secondary">Topic: 16×2 LCD Display</p>
+      <p class="reveal mt-2 text-lg uppercase tracking-[4px] text-text-muted">Questions & Discussion</p>
+    </div>
+  </div>
+</div>
+
+<div class="nav-controls">
+  <button class="nav-btn" onclick="changeSlide(-1)">&#8249;</button>
+  <div class="slide-dots" id="dots"></div>
+  <button class="nav-btn" onclick="changeSlide(1)">&#8250;</button>
+  <span class="slide-counter" id="counter">1 / 9</span>
+</div>
+
+<script>
+let current=1;const total=document.querySelectorAll('.slide').length;const dotsContainer=document.getElementById('dots');const counter=document.getElementById('counter');for(let i=1;i<=total;i++){const dot=document.createElement('div');dot.className='dot'+(i===1?' active':'');dot.onclick=()=>goToSlide(i);dotsContainer.appendChild(dot)}
+function goToSlide(n){const prev=document.querySelector('.slide.active');const next=document.querySelector(`.slide[data-slide="${n}"]`);if(prev)prev.classList.remove('active');if(next){next.classList.add('active');animateSlide(next)}current=n;updateNav()}
+function changeSlide(dir){let next=current+dir;if(next<1)next=total;if(next>total)next=1;goToSlide(next)}
+function updateNav(){document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active',i+1===current));counter.textContent=current+' / '+total}
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();changeSlide(1)}if(e.key==='ArrowLeft'){e.preventDefault();changeSlide(-1)}})
+function animateSlide(slide){slide.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transition='none';el.style.opacity='0';el.style.transform='translateY(20px)';el.offsetHeight;const delay=i*.08;el.style.transition=`opacity .35s ease ${delay}s, transform .35s ease ${delay}s`;el.style.opacity='1';el.style.transform='translateY(0px)'});slide.querySelectorAll('.bar-fill').forEach((bar,i)=>{bar.style.width='0%';bar.style.transition=`width .55s ease ${i*.08}s`;bar.offsetHeight;bar.style.width=bar.dataset.width+'%'})}
+try{animateSlide(document.querySelector('.slide.active'))}catch(e){}
+</script>
+</body>
+</html>
